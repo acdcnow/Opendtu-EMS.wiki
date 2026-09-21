@@ -15,12 +15,12 @@ a Seplos battery.
 
 | Your situation | Read |
 | :--- | :--- |
-| You run **1.5.x** (current release) | **[Current line — 1.5.x](#current-line)** |
-| You still run **1.4.0 or older** | **[Superseded line — ≤ 1.4.0](#superseded-line)** |
+| You run **1.5.x** (current release) | **[Current line — 1.5.x](#-current-line--15x-battery-first)** |
+| You still run **1.4.0 or older** | **[Superseded line — ≤ 1.4.0](#-superseded-line---140-export-feedback-law)** |
 | You want to understand *why* it is built this way | [Architecture Concept Document (ACD)](Architecture-Concept-Document) |
 | You want to understand *how* it works, entity by entity | [Software Design Document (SDD)](Software-Design-Document) |
 | You want to see the flows and diagrams | [Workflow Diagrams](Workflow-Diagrams) |
-| You want to install, tune or repair something | The [repository documents](#repo-documents) |
+| You want to install, tune or repair something | The [repository documents](#-repository-documents) |
 
 | I want to… | Page |
 | :--- | :--- |
@@ -30,8 +30,6 @@ a Seplos battery.
 | build the Lovelace dashboard | [DASHBOARD](https://github.com/acdcnow/opendtu-ems/blob/main/docs/DASHBOARD.md) |
 
 ---
-
-<a id="current-line" name="current-line"></a>
 
 ## 🟢 Current line — 1.5.x (battery-first)
 
@@ -68,9 +66,7 @@ a Seplos battery.
 
 ---
 
-<a id="superseded-line" name="superseded-line"></a>
-
-## 🗄️ Superseded line — ≤ 1.4.0 (export-feedback law)
+## 🗄 Superseded line — ≤ 1.4.0 (export-feedback law)
 
 **Releases 1.0.0 … 1.4.0** · Home Assistant 2026.9+ (1.3.x also ran on older releases)
 
@@ -104,8 +100,6 @@ battery-first rework.
 Details and the entity ids to adapt: [INSTALL](https://github.com/acdcnow/opendtu-ems/blob/main/docs/INSTALL.md#3-adapt-to-your-installation).
 
 ---
-
-<a id="repo-documents" name="repo-documents"></a>
 
 ## 🧰 Repository documents
 

@@ -106,24 +106,38 @@ Details and the entity ids to adapt: [INSTALL](https://github.com/acdcnow/opendt
 | File | Purpose |
 | :--- | :--- |
 | [packages/opendtu_ems.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/packages/opendtu_ems.yaml) | everything: section 1 entity ids, 2 helpers, 3 sensors, 4 script, 5 loop, 6 watchdog, 7 boot, then NOTES A–L |
+| [custom_components/opendtu_ems](https://github.com/acdcnow/opendtu-ems/tree/main/custom_components/opendtu_ems) | the HACS integration (v1.5.2): installs the package, brand images, safe update rules |
 | [dashboards/ems-overview.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/dashboards/ems-overview.yaml) | ready-made Lovelace view |
 | [docs/INSTALL.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/INSTALL.md) | prerequisites, install, verification, fail-safe tests, tuning order |
 | [docs/CONFIGURATION.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md) | modes, all helpers, grid-meter arbitration, design decisions |
 | [docs/DASHBOARD.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/DASHBOARD.md) | the view, the four cards, how to adapt them |
 | [docs/TROUBLESHOOTING.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/TROUBLESHOOTING.md) | symptom table, fail-safe tests, the HACS message, diagnostics |
-| [tests/validate_package.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_package.py) | the CI suite: structure, Jinja syntax, 30 control + 6 delivery scenarios, learning checks, doc links |
+| [tests/validate_package.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_package.py) | the CI suite: structure, Jinja syntax, 30 control + 6 delivery scenarios, learning checks, doc links, doc entity ids |
+| [tests/validate_integration.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_integration.py) | the integration suite: manifest, hacs.json, brand sizes, translations, install rules |
 | [CHANGELOG.md](https://github.com/acdcnow/opendtu-ems/blob/main/CHANGELOG.md) | every release, including the 1.5.0 control-law change |
 
 ---
 
 ## ❓ HACS
 
-HACS **cannot install this project**: it has no repository type for packages (only
-`integration`, plugin/dashboard, `theme`, `template`, `python_script`, `appdaemon`), so a
-custom-repository entry always ends in
-*"Repository structure for vX.Y.Z is not compliant"*. The install is a file copy; HACS is only
-used for the four dashboard cards. See
-[TROUBLESHOOTING → HACS: Repository structure is not compliant](https://github.com/acdcnow/opendtu-ems/blob/main/docs/TROUBLESHOOTING.md#hacs-repository-structure-is-not-compliant).
+HACS **can install this project** — as an **integration**, since **v1.5.2** the repository ships
+`custom_components/opendtu_ems/`: a small integration that installs the YAML package (and the
+dashboard view) into the config folder and keeps it up to date. The EMS itself stays the one YAML
+file it always was; the integration only delivers it.
+
+1. HACS → ⋮ → *Custom repositories* → this repository, type **Integration**
+2. Download the latest **release** (HACS installs releases, not the branch)
+3. Restart, then *Add integration* → **OpenDTU Zero-Export EMS** → confirm
+4. Add the `packages:` line it asks for (once) and restart again
+
+Adding the repository with the type **Dashboard**/plugin still fails: a plugin must be a
+JavaScript frontend file, and this is not one. That is what
+*"Repository structure for vX.Y.Z is not compliant"* means, and why the version in the message
+matters — HACS validates the newest release. See
+[TROUBLESHOOTING → HACS: Repository structure is not compliant](https://github.com/acdcnow/opendtu-ems/blob/main/docs/TROUBLESHOOTING.md#hacs-repository-structure-is-not-compliant)
+and [Install with HACS](https://github.com/acdcnow/opendtu-ems#install-with-hacs).
+
+HACS is of course still the source for the four dashboard cards.
 
 ## ⚠️ Safety
 

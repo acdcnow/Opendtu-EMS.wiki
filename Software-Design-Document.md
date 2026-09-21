@@ -13,7 +13,8 @@
 | Property | Value |
 | :--- | :--- |
 | Artifact | `packages/opendtu_ems.yaml` — a single Home Assistant **package** |
-| Deployment | copy to `<config>/packages/`, enable `packages:`, restart HA |
+| Deployment | copy to `<config>/packages/`, enable `packages:`, restart HA — or let HACS do it (see below) |
+| Delivered by | since **v1.5.2** additionally `custom_components/opendtu_ems/`: a HACS *integration* that installs the package and the dashboard view, keeps them up to date (`.bak` on replace, newer/hand-edited files untouched) and reports the result in `sensor.ems_bundle`. It contains **no EMS logic** — the package stays the single implementation |
 | Runtime dependencies | none beyond Home Assistant 2026.9+ and the *existing* integrations that provide the source sensors |
 | Owned entities | 21 helpers, 6 sensors, 1 binary sensor, 1 script, 3 automations |
 | External entities used | 3 inverter limit numbers, 1 solar power sensor, 1 SoC sensor, 1 battery power sensor, 2 grid meters, `sun.sun` |
@@ -24,13 +25,18 @@
 
 ```
 packages/opendtu_ems.yaml      the whole runtime (sections 1-7 + NOTES A-L)
+custom_components/opendtu_ems/ the HACS integration: delivers the file above
+  bundle/                      the same two YAML files, shipped to install them
+  bundle.py                    install rules (no HA imports, unit tested)
 dashboards/ems-overview.yaml   example Lovelace view (not required at runtime)
-docs/INSTALL.md                prerequisites, install, verification, fail-safe tests
+docs/INSTALL.md                prerequisites, install (HACS or by hand), verification
 docs/CONFIGURATION.md          modi, all helpers, arbitration, design decisions
 docs/DASHBOARD.md              the view, the four HACS cards, adaptation
 docs/TROUBLESHOOTING.md        symptoms → causes → fixes, HACS message, diagnostics
-tests/validate_package.py      the CI suite (no HA required)
-.github/workflows/validate.yml CI: run the suite on push
+tests/validate_package.py      the package suite (no HA required)
+tests/validate_integration.py  the integration suite (manifest, brand, install rules)
+hacs.json                      HACS metadata (name, minimum HA version)
+.github/workflows/validate.yml CI: run both suites on push
 CHANGELOG.md                   one section per released version
 ```
 

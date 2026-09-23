@@ -1,6 +1,6 @@
 # Workflow Diagrams
 
-> Applies to **1.5.x** (current line). The design behind the pictures is in the
+> Applies to **1.6.x** (current line). The design behind the pictures is in the
 > [Architecture Concept Document](Architecture-Concept-Document); the component-level detail
 > is in the [Software Design Document](Software-Design-Document).
 
@@ -19,7 +19,7 @@ Generated with **[GitDiagram](https://gitdiagram.com/acdcnow/opendtu-ems)** —
 > The map below is therefore a **documentation-level** view (groups, components, data flows)
 > and correct as such — but the authoritative wiring of the runtime is §4–§7 of this page and
 > [SDD §2](Software-Design-Document#2-runtime-model). GitDiagram also indexes the **default
-> branch** (`main`), which is the current 1.5.x line, so no version caveat is needed here.
+> branch** (`main`), which is the current 1.6.x line, so no version caveat is needed here.
 
 ```mermaid
 flowchart TD
@@ -123,7 +123,7 @@ stateDiagram-v2
     export impossible
   end note
   note right of NO_BATTERY
-    load + battery + bias
+    load + battery - bias
     (no charge push at all)
   end note
 ```
@@ -137,6 +137,12 @@ stateDiagram-v2
 | `NIGHT` | no | no | off |
 | `STARTING` | no | no | off |
 | `OFF` | no | no | off |
+
+> `ems_degraded` judges the meter source only in `FULL` (since 1.6.0), so the standby rows above
+> stay quiet even when the primary meter is gone. The bias is *subtracted* from the target since
+> 1.6.0, so `FULL` holds a small grid import instead of a permanent export. Neither
+> `script.ems_set_defaults` nor the first-start seeding of `automation.opendtu_ems_boot` is drawn
+> here: they run once, at the first start after the installation (SDD §4.13).
 
 ---
 

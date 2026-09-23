@@ -15,7 +15,7 @@ a Seplos battery.
 
 | Your situation | Read |
 | :--- | :--- |
-| You run **1.5.x** (current release) | **[Current line — 1.5.x](#-current-line--15x-battery-first)** |
+| You run **1.6.x** (current release) | **[Current line — 1.6.x](#-current-line--16x-battery-first)** |
 | You still run **1.4.0 or older** | **[Superseded line — ≤ 1.4.0](#-superseded-line---140-export-feedback-law)** |
 | You want to understand *why* it is built this way | [Architecture Concept Document (ACD)](Architecture-Concept-Document) |
 | You want to understand *how* it works, entity by entity | [Software Design Document (SDD)](Software-Design-Document) |
@@ -31,10 +31,10 @@ a Seplos battery.
 
 ---
 
-## 🟢 Current line — 1.5.x (battery-first)
+## 🟢 Current line — 1.6.x (battery-first)
 
-**Release 1.5.1** · requires **Home Assistant 2026.9+** · one YAML file, 21 helpers,
-7 entities, 1 script, 3 automations, 73 templates.
+**Release 1.6.0** · requires **Home Assistant 2026.9+** · one YAML file, 21 helpers,
+7 entities, 2 scripts, 3 automations, 76 templates.
 
 | Document | Contents |
 | :--- | :--- |
@@ -42,10 +42,41 @@ a Seplos battery.
 | 🧩 **[Software Design Document (SDD)](Software-Design-Document)** | Deployment model, complete entity inventory, the signal and freshness model, component-by-component design with the exact formulas, the learning algorithm, the watchdog, invariants, sequence diagrams, test/CI design, release process and a traceability matrix. |
 | 🗺️ **[Workflow Diagrams](Workflow-Diagrams)** | The GitDiagram repository map (14 components, 19 connections) plus the control cycle, the learning cycle, meter arbitration, the fail-soft ladder and the startup sequence. |
 
+### What is new in 1.6.0
+
+* **The grid bias had the wrong sign.** It was *added* to the target, so the loop settled at
+  `-(push + bias)` — a permanent **export** of about `EMS grid bias` watts: the opposite of the
+  goal "never export" and of what the helper description promised, and raising the bias made
+  that export bigger instead of safer. It is now **subtracted**, so the steady state is a small
+  grid **import**: `target = house load + max(allowance, battery power) - bias`. With the
+  reference defaults the limit moves from 3258 W (69.3 %) to **3218 W (68.5 %)** and the grid
+  from -20 W to **+20 W**. The learning, the tolerance band and the fail-safe ladder are
+  unchanged.
+* **A fresh installation starts with workable helpers.** Home Assistant creates an
+  `input_number` without `initial` at its *minimum* and only restores a value that already
+  exists, so every tuning helper started at 0 W / 0 s / 1 %, the offer became 0 W and the array
+  only ever covered the house load. `initial` is not the answer — it overrides the restore and
+  would reset the tuning and the learned allowance on every restart — so
+  `script.ems_set_defaults` holds the documented defaults and
+  `automation.opendtu_ems_boot` calls it **once**, on the first start after the installation.
+  Installations created before 1.6.0 that were never set by hand are reported by a
+  *no charge power configured* notification while `EMS max charge power` is 0 W.
+* **`binary_sensor.ems_degraded` no longer alarms in a standby state.** The "which meter is in
+  use" clause is only judged while the mode is `FULL`, so both meters going stale at `NIGHT` no
+  longer raises a problem alarm — which NOTES §K and the v1.3.0 changelog promised all along.
+
+> **Updating from 1.5.x to 1.6.0** needs no file surgery: no entity id and no helper changed its
+> name. Two things behave differently. The array produces `bias` watts less than before (that is
+> the point: the grid bias is now a real import), and the helpers are seeded automatically only on
+> a *fresh* installation. Check `input_number.ems_max_charge_power` and
+> `input_number.ems_grid_bias` against the README table, and run `script.ems_set_defaults` once if
+> the `charge_push` attribute of `sensor.ems_limit_target` stays 0 while the sun is up.
+
 ### What is new in 1.5.x
 
 * **The measured export is gone from the control law.** The target is now purely feed
-  forward — `house load + allowed charge power + bias` — so a momentary export (Victron ramp,
+  forward — the house load plus the allowed charge power, with the `EMS grid bias` margin
+  (*subtracted* since 1.6.0) — so a momentary export (Victron ramp,
   a load switching off, a lagging meter) can no longer cut the array while the battery still
   has headroom. In 1.4.x any export ratcheted the array down to *house load + the charge power
   it was already taking*, which meant the charge power could never grow.
@@ -61,8 +92,9 @@ a Seplos battery.
   the estimate is reset.
 * **Watchdog:** the stale check now also requires the mode to have been stable, so the first
   run after the `NIGHT → FULL` transition cannot raise a spurious fail-safe alarm.
-* **CI:** documentation links *and* heading anchors are verified (41 links), and the version
-  in the package header must have a changelog section.
+* **CI:** documentation links *and* heading anchors are verified (50 links), the version in the
+  package header must have a changelog section, and the defaults script, the first-start seeding
+  and the degraded sensor have their own guards.
 
 ---
 
@@ -105,8 +137,8 @@ Details and the entity ids to adapt: [INSTALL](https://github.com/acdcnow/opendt
 
 | File | Purpose |
 | :--- | :--- |
-| [packages/opendtu_ems.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/packages/opendtu_ems.yaml) | everything: section 1 entity ids, 2 helpers, 3 sensors, 4 script, 5 loop, 6 watchdog, 7 boot, then NOTES A–L |
-| [custom_components/opendtu_ems](https://github.com/acdcnow/opendtu-ems/tree/main/custom_components/opendtu_ems) | the HACS integration (v1.5.2): installs the package, brand images, safe update rules |
+| [packages/opendtu_ems.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/packages/opendtu_ems.yaml) | everything: section 1 entity ids, 2 helpers, 3 sensors, 4 scripts (write + defaults), 5 loop, 6 watchdog, 7 boot, then NOTES A–L |
+| [custom_components/opendtu_ems](https://github.com/acdcnow/opendtu-ems/tree/main/custom_components/opendtu_ems) | the HACS integration (v1.6.0): installs the package, brand images, safe update rules |
 | [dashboards/ems-overview.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/dashboards/ems-overview.yaml) | ready-made Lovelace view |
 | [docs/INSTALL.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/INSTALL.md) | prerequisites, install, verification, fail-safe tests, tuning order |
 | [docs/CONFIGURATION.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md) | modes, all helpers, grid-meter arbitration, design decisions |
@@ -114,7 +146,7 @@ Details and the entity ids to adapt: [INSTALL](https://github.com/acdcnow/opendt
 | [docs/TROUBLESHOOTING.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/TROUBLESHOOTING.md) | symptom table, fail-safe tests, the HACS message, diagnostics |
 | [tests/validate_package.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_package.py) | the CI suite: structure, Jinja syntax, 30 control + 6 delivery scenarios, learning checks, doc links, doc entity ids |
 | [tests/validate_integration.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_integration.py) | the integration suite: manifest, hacs.json, brand sizes, translations, install rules |
-| [CHANGELOG.md](https://github.com/acdcnow/opendtu-ems/blob/main/CHANGELOG.md) | every release, including the 1.5.0 control-law change |
+| [CHANGELOG.md](https://github.com/acdcnow/opendtu-ems/blob/main/CHANGELOG.md) | every release, including the 1.5.0 and 1.6.0 control-law changes |
 
 ---
 

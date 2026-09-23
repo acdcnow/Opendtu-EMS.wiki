@@ -2,7 +2,7 @@
 
 **[🏠 Documentation home](Home)**
 
-### 🟢 Current line — 1.5.x
+### 🟢 Current line — 1.6.x
 * [Architecture Concept Document (ACD)](Architecture-Concept-Document)
 * [Software Design Document (SDD)](Software-Design-Document)
 * [Workflow Diagrams](Workflow-Diagrams)

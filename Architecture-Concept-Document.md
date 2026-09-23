@@ -1,6 +1,6 @@
 # Architecture Concept Document (ACD)
 
-> **Applies to:** opendtu-ems **1.5.x** · Home Assistant 2026.9+ · status: current line
+> **Applies to:** opendtu-ems **1.6.x** · Home Assistant 2026.9+ · status: current line
 > **Supersedes:** the export-feedback control law of ≤ 1.4.0 —
 > see [Control law 1.4.x (archived)](Archive-1.4-Control-Law)
 > **Companion documents:** [Software Design Document](Software-Design-Document) (the *how*),
@@ -138,14 +138,18 @@ Two consequences shape the whole design:
 1. **The house load can be measured without a load sensor:**
    `load = solar + grid − battery`.
 2. **The array's ceiling should be "what the house and the battery can consume":**
-   `target = load + allowed charge power + bias`.
+   `target = load + allowed charge power - bias`.
 
 Substituting the balance gives the law actually implemented:
 
 ```
-target_PV = solar + grid + (allowance − battery_power) + bias
-          = load + allowance + bias          (identical, by construction)
+target_PV = solar + grid + (allowance − battery_power) - bias
+          = load + allowance - bias          (identical, by construction)
 ```
+
+> The bias is **subtracted** (since 1.6.0): the loop aims at `EMS grid bias` watts of grid
+> **import**, so the array stops `bias` watts short of `load + allowance`. Until 1.6.0 the sign
+> was the other way round, which made the loop hold a permanent export of the same size.
 
 ### 5.2 Why the measured export must not appear in the law
 
@@ -173,10 +177,11 @@ The design therefore separates two questions:
 
 ### 5.3 Equilibrium and the bias
 
-At equilibrium the array produces `load + allowance`, the battery takes *up to* `allowance`,
-and the grid sits at the small **import bias** (+20 W) rather than exactly on the zero line.
-The bias is a safety margin against meter noise: the system is designed to be a few watts on
-the import side, never on the export side.
+At equilibrium the array produces `load + allowance - bias` (the bias is *subtracted* from the
+target), the battery takes *up to* `allowance`, and the grid sits at the small **import bias**
+(+20 W) rather than exactly on the zero line. The bias is a safety margin against meter noise:
+the system is designed to be a few watts on the import side, never on the export side. Until
+1.6.0 the sign was inverted, so the loop held a permanent *export* of the same size.
 
 ---
 
@@ -245,7 +250,7 @@ actuator (no inverter reachable) leads to *no writes at all*.
 | Mode | Situation | Behaviour | Why |
 | :--- | :--- | :--- | :--- |
 | `FULL` | everything plausible | feed-forward target | normal operation |
-| `NO_BATTERY` | SoC/power missing, stale, implausible | target = house load + battery + bias (no charge push) | without battery data the balance cannot be trusted |
+| `NO_BATTERY` | SoC/power missing, stale, implausible | target = house load + battery - bias (no charge push) | without battery data the balance cannot be trusted |
 | `GRID_BLIND` | neither grid meter usable, or no PV reading | fail-safe limit (0 %) | export cannot be ruled out |
 | `DTU_BLIND` | no inverter entity readable | nothing is written, notification | writing is pointless; the inverters are not listening |
 | `NIGHT` | sun down, PV < 200 W | nothing is written, no alarms | the inverters are asleep; this is not a fault |
@@ -293,7 +298,15 @@ without reading YAML.
 | **AD-9** | **Deferred writes**: hysteresis, settle time, 180 s re-assert | the ESS is slower than the controller; non-persistent limits can expire | ~99 % fewer writes than polling; corrections wait at most one heartbeat |
 | **AD-10** | **Fail-safe on ambiguity** (C4): 0 % when the export state is unknown | an export may cost money and is not allowed by some grid operators | a blind system stops producing rather than guessing |
 | **AD-11** | Learn **at night as well**, but never write | the discharge is the natural "new cycle" boundary for the estimate | the loop runs continuously; the night stop is an explicit action, not a condition |
-| **AD-12** | Verify **in CI**, not on the roof | the package is data, not code: Jinja parsing and scenario rendering catch almost every mistake | 73 templates parsed, 30 control + 6 delivery scenarios, learning checks, doc links |
+| **AD-12** | Verify **in CI**, not on the roof | the package is data, not code: Jinja parsing and scenario rendering catch almost every mistake | 76 templates parsed, 30 control + 6 delivery scenarios, learning checks, doc links, defaults/first-boot/degraded guards |
+
+> **Where the helper defaults come from (1.6.0).** Home Assistant creates an `input_number`
+> without an `initial` value at its *minimum*, and only restores a value that already exists, so
+> a fresh installation would run with 0 W of charge power and never charge from PV. `initial` is
+> not the answer: it overrides the restore, so it would reset the operator's tuning *and* the
+> learned charge allowance on every restart. Instead `script.ems_set_defaults` holds the
+> documented default set and `automation.opendtu_ems_boot` calls it **once**, on the first start
+> after the installation (SDD §4.13).
 
 ---
 
@@ -304,7 +317,7 @@ without reading YAML.
 | **Safety** | fail-safe first ([C4](#c4-fail-soft-ladder-never-export-first)), conservative meter arbitration, hardware backstop ([AD-8](#7-architectural-decisions)), kill switch (`input_boolean.ems_enabled`) |
 | **Failure containment** | every failure has a mode with a defined, non-exporting behaviour; the watchdog re-asserts a safe limit when the loop stops writing |
 | **Observability** | C6: mode, target, allowance, push, delivery, capacity, ticks, degraded flag; verbose logging option; automation traces |
-| **Tunability** | every threshold is a helper with a documented default; no magic numbers in templates |
+| **Tunability** | every threshold is a helper with a documented default; no magic numbers in templates. Since 1.6.0 `script.ems_set_defaults` holds that default set and the boot automation applies it once on a fresh installation |
 | **Determinism / testability** | pure functions of sensor states + helpers; the CI suite renders the whole chain against scenario tables |
 | **Idempotence** | the script writes a percentage; repeated writes are harmless; the loop is stateless apart from the two learning memories |
 | **Security** | no credentials, no network calls, no cloud; everything runs inside HA |
@@ -330,15 +343,16 @@ without reading YAML.
 
 ## 10. Deltas versus the 1.4 line
 
-| Aspect | ≤ 1.4.0 | 1.5.x | Reason |
+| Aspect | ≤ 1.4.0 | 1.5.x / 1.6.x | Reason |
 | :--- | :--- | :--- | :--- |
 | Export in the law | charge term dropped while exporting | **not part of the law** | the ratchet (C1) |
+| Bias sign | added to the target (`+ bias`) | **subtracted** (`- bias`), so the steady state is a small import | the loop must hold a few watts of import, not a permanent export (1.6.0) |
 | SoC handling | linear taper 90 → 99 %, 0 at 99 % | `EMS SoC stop charging` (100 %), corroborated by battery power | a stuck SoC could waste the array (AD-5) |
 | Acceptance | assumed constant (`EMS max charge power`) | observed and adapted | the real acceptance varies (C2) |
 | Night behaviour | loop skipped entirely | loop runs, writes nothing | the estimate needs the discharge (AD-11) |
 | Watchdog stale test | time since the last write | + mode stability | no false alarm after `NIGHT → FULL` |
-| Helpers | 21 (incl. the two taper helpers) | 21 (learning helpers) | see [CONFIGURATION](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md#numbers) |
-| CI | scenarios only | + learning checks, dashboard references, documentation links and anchors, version/changelog guard | AD-12 |
+| Helpers | 21 (incl. the two taper helpers) | 21 (learning helpers, seeded by `script.ems_set_defaults` on the first start) | see [CONFIGURATION](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md#numbers) |
+| CI | scenarios only | + learning checks, dashboard references, documentation links and anchors, version/changelog guard, defaults/first-boot/degraded guards | AD-12 |
 
 The archived control law, its exact code and the migration steps are in
 [Control law 1.4.x (archived)](Archive-1.4-Control-Law).
@@ -354,7 +368,7 @@ The archived control law, its exact code and the migration steps are in
 | "One inverter dead" vs "heavy clouds" are indistinguishable from total power alone | the delivery notification can be a false alarm | documented limitation; per-inverter sensors remove the ambiguity |
 | Percentage↔watt rounding at very low limits (inverter start threshold) | a commanded % may produce nothing | delivery check; `EMS failsafe_pct` can be raised to 2 % if 0 % is unstable |
 | Hoymiles firmware 2.0.4 drops the non-persistent limit after ~4 min | the array could produce unlimited for a moment | avoid that firmware; the 180 s re-assert covers it |
-| Grid operator rules differ (zero export vs limited export) | a stricter rule may need a negative bias | `EMS grid_bias` is a helper; the default assumes "no export at all" |
+| Grid operator rules differ (zero export vs limited export) | a stricter rule may need a larger import bias | `EMS grid_bias` is a helper (subtracted from the target since 1.6.0); the default assumes "no export at all" |
 | Learning probes export a few Wh | a strict metering setup may notice | `EMS charge re-probe` can be raised; the trade-off is documented (C2) |
 
 ### Roadmap (not committed)

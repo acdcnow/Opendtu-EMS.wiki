@@ -1,7 +1,7 @@
 # Software Design Document (SDD)
 
-> **Applies to:** opendtu-ems **1.5.1** · Home Assistant 2026.9+ · one file,
-> 1218 lines, 73 Jinja templates
+> **Applies to:** opendtu-ems **1.6.0** · Home Assistant 2026.9+ · one file,
+> 1420 lines, 76 Jinja templates
 > **Concepts and rationale:** [Architecture Concept Document](Architecture-Concept-Document)
 > **Picture book:** [Workflow Diagrams](Workflow-Diagrams)
 > **Superseded design:** [Control law 1.4.x (archived)](Archive-1.4-Control-Law)
@@ -16,7 +16,7 @@
 | Deployment | copy to `<config>/packages/`, enable `packages:`, restart HA — or let HACS do it (see below) |
 | Delivered by | since **v1.5.2** additionally `custom_components/opendtu_ems/`: a HACS *integration* that installs the package and the dashboard view, keeps them up to date (`.bak` on replace, newer/hand-edited files untouched) and reports the result in `sensor.ems_bundle`. It contains **no EMS logic** — the package stays the single implementation |
 | Runtime dependencies | none beyond Home Assistant 2026.9+ and the *existing* integrations that provide the source sensors |
-| Owned entities | 21 helpers, 6 sensors, 1 binary sensor, 1 script, 3 automations |
+| Owned entities | 21 helpers, 6 sensors, 1 binary sensor, 2 scripts, 3 automations |
 | External entities used | 3 inverter limit numbers, 1 solar power sensor, 1 SoC sensor, 1 battery power sensor, 2 grid meters, `sun.sun` |
 | Persistence | nothing (the two learning memories are helpers, so they survive restarts) |
 | Upgrade path | replace the file, restart; version-specific instructions in the changelog |
@@ -47,7 +47,7 @@ CHANGELOG.md                   one section per released version
 | 1 | **entity ids** — the only place with installation-specific names ("EDIT HERE ONLY") |
 | 2 | helpers (switches, numbers, date/times) |
 | 3 | the sensor chain (`template:` sensors + `binary_sensor`) |
-| 4 | `script.ems_apply` — the actuator |
+| 4 | `script.ems_apply` (the actuator) and `script.ems_set_defaults` (the documented defaults) |
 | 5 | `automation.opendtu_ems_loop` — the controller |
 | 6 | `automation.opendtu_ems_watchdog` — supervision |
 | 7 | `automation.opendtu_ems_boot` — the startup marker |
@@ -214,7 +214,7 @@ else:
         allowance = min(EMS max charge power, EMS charge allowance)   # learned
         stopped   = SoC >= EMS SoC stop charging AND battery < EMS export tolerance
         push      = 0 if stopped else max(allowance - battery, 0)
-    watts  = clamp(solar + grid + push + bias, 0, capacity)
+    watts  = clamp(solar + grid + push - bias, 0, capacity)
     target = watts / capacity * 100
 
 # rate limiting: increases only, at most EMS max step per write
@@ -234,10 +234,12 @@ battery may take, and how much of the target is meant for charging.
 
 ```text
 on  if mode not in [FULL, OFF, NIGHT, STARTING]
-or  if the grid value comes from the backup meter / the meters disagree
+or  if mode == FULL and the grid value comes from the backup meter / the meters disagree
 ```
 
-`NIGHT`, `STARTING` and `OFF` are *normal* states, so they must not raise a problem flag.
+`NIGHT`, `STARTING` and `OFF` are *normal* states, so they must not raise a problem flag. The
+meter source is only judged while the loop is really regulating (`FULL`): both meters going
+stale at night used to raise a false alarm (fixed in 1.6.0).
 
 ### 4.8 `script.ems_apply` — the actuator
 
@@ -381,11 +383,38 @@ looking stale: the loop never writes at night, so the heartbeat can be hours old
 The **counter** makes the delivery notification robust: a passing cloud resets it, a real
 problem keeps it climbing, and the "exactly 3" test notifies once per episode.
 
-### 4.12 `automation.opendtu_ems_boot` — startup marker
+### 4.12 `automation.opendtu_ems_boot` — startup marker and first-start defaults
 
 On `homeassistant.start`: write `input_datetime.ems_started_at = now` and log one info line.
 `STARTING` (and therefore "do not write yet") is derived from this timestamp, so the grace
 period is honoured even if the automations are reloaded later.
+
+On the **first** start after the installation (`ems_started_at` has never been written, so its
+`timestamp` attribute is still 0) it also calls `script.ems_set_defaults` (§4.13) and warns with
+a persistent notification while `EMS max charge power` is 0 W and PV is possible. Later starts
+leave the helpers alone, so the operator's tuning and the learned charge allowance survive.
+
+### 4.13 `script.ems_set_defaults` — the documented defaults
+
+| Property | Value |
+| :--- | :--- |
+| Mode | `single` |
+| Sequence | one `parallel:` block writing all 16 `input_number` helpers, then an info log line |
+| Called by | `automation.opendtu_ems_boot`, **once**, on the first start after the installation |
+| Callable by hand | yes — Developer tools → Actions, or the *restore defaults* chip of the dashboard |
+| Error handling | `continue_on_error: true` per helper: one missing helper must not stop the others |
+
+**Why it exists.** Home Assistant creates an `input_number` that has no `initial` value at its
+**minimum**, and it only restores a value that already exists (`async_get_last_state()`); a
+helper that was just created has neither. Every tuning helper therefore started at 0 W / 0 s /
+1 %, the offer `min(EMS max charge power, EMS charge allowance)` became 0 W, and the array only
+ever covered the house load — the very *the sun is cut although the battery could take it*
+symptom that 1.5.0 removed, on a fresh installation.
+
+`initial` is deliberately **not** used: it overrides the restore, so it would also reset the
+operator's tuning *and* the learned `EMS charge allowance` on **every** Home Assistant restart.
+Seeding once, on the first start, keeps both properties: a fresh installation gets workable
+values, and later restarts change nothing.
 
 ---
 
@@ -472,7 +501,7 @@ sequenceDiagram
 | `ems_simulate_battery_loss` | bool | off | — | operator | forces `NO_BATTERY` (tests the fail-safe) |
 | `ems_verbose` | bool | off | — | operator | one diagnostic log line per write |
 | `ems_manual_pct` | num | -1 | -1…100 | operator | ≥ 0 = fixed percentage, ignores all sensors |
-| `ems_grid_bias` | num | 20 | 0…200 W | operator | the import target |
+| `ems_grid_bias` | num | 20 | 0…200 W | operator | the import target, **subtracted** from the target (1.6.0) |
 | `ems_hysteresis_pct` | num | 2 | 0…10 | operator | minimum change before a write |
 | `ems_max_charge_power` | num | 2500 | 0…6000 W | operator | the offer's upper bound (DVCC × voltage) |
 | `ems_soc_stop` | num | 100 | 80…100 | operator | SoC above which the offer stops (corroborated) |
@@ -491,6 +520,12 @@ sequenceDiagram
 | `ems_started_at` | datetime | — | — | **boot** | HA start time |
 
 ---
+
+> **Where the "Default" column comes from.** None of these helpers has an `initial` value in the
+> package, so Home Assistant creates each one at its *minimum* and only restores a value that
+> already exists. The defaults above are what `script.ems_set_defaults` writes **once**, on the
+> first start after the installation (§4.13); a helper that was already set by the operator is
+> never touched again.
 
 ## 8. Notifications
 
@@ -528,7 +563,7 @@ the sensor chain against scenario tables.
 | Section | What it verifies |
 | :--- | :--- |
 | structure | required domains present; every top-level key is a config domain (catches the wrong `packages:` include); automation entity ids match the alias slugs; the dashboard uses only known cards and only entities the package creates; the header version has a changelog section |
-| Jinja syntax | all 73 templates parse |
+| Jinja syntax | all 76 templates parse |
 | consistency | the inverters written by the script == the capacity map |
 | control scenarios | **30** cases: normal, export with battery headroom, battery at its allowance, allowance-capped offer, discharging battery, SoC stop idle vs. charging, both meters (dead/frozen/disagreeing), battery data loss, redistribution, DTU off, night, startup grace, slew and settle behaviour |
 | charge allowance learning | **31** checks: grace → ticks, tick counting/capping, trim criteria and step size, discharge reset, probe conditions/value/cap, night stop |

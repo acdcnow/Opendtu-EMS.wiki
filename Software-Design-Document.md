@@ -469,7 +469,7 @@ sequenceDiagram
   L->>M: no export for EMS charge re-probe ?
   M-->>L: yes
   L->>H: probe upwards (×1.5, capped at EMS max charge power)
-  Note over L,B: if the battery takes it, the offer grows; if not, the next grace trims it again
+  Note over L,B: if the battery takes it, the offer grows. If not, the next grace trims it again
 ```
 
 ---

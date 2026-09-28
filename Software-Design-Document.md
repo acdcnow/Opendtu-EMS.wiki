@@ -1,7 +1,7 @@
 # Software Design Document (SDD)
 
-> **Applies to:** opendtu-ems **1.6.0** · Home Assistant 2026.9+ · one file,
-> 1420 lines, 76 Jinja templates
+> **Applies to:** opendtu-ems **1.7.0** · Home Assistant 2026.9+ · one file,
+> 1439 lines, 75 Jinja templates
 > **Concepts and rationale:** [Architecture Concept Document](Architecture-Concept-Document)
 > **Picture book:** [Workflow Diagrams](Workflow-Diagrams)
 > **Superseded design:** [Control law 1.4.x (archived)](Archive-1.4-Control-Law)
@@ -16,7 +16,7 @@
 | Deployment | copy to `<config>/packages/`, enable `packages:`, restart HA — or let HACS do it (see below) |
 | Delivered by | since **v1.5.2** additionally `custom_components/opendtu_ems/`: a HACS *integration* that installs the package and the dashboard view, keeps them up to date (`.bak` on replace, newer/hand-edited files untouched) and reports the result in `sensor.ems_bundle`. It contains **no EMS logic** — the package stays the single implementation |
 | Runtime dependencies | none beyond Home Assistant 2026.9+ and the *existing* integrations that provide the source sensors |
-| Owned entities | 21 helpers, 6 sensors, 1 binary sensor, 2 scripts, 3 automations |
+| Owned entities | 22 helpers, 6 sensors, 1 binary sensor, 2 scripts, 3 automations |
 | External entities used | 3 inverter limit numbers, 1 solar power sensor, 1 SoC sensor, 1 battery power sensor, 2 grid meters, `sun.sun` |
 | Persistence | nothing (the two learning memories are helpers, so they survive restarts) |
 | Upgrade path | replace the file, restart; version-specific instructions in the changelog |
@@ -205,7 +205,7 @@ three measurements is wrong.
 ```text
 clamp(x, lo, hi) = min(max(x, lo), hi)
 
-if manual_override >= 0:                      target = min(manual, 100)
+if not input_boolean.ems_automatic:           target = clamp(EMS manual limit, 0, 100)
 elif mode in [GRID_BLIND, OFF] or capacity == 0:
                                               target = EMS fail-safe limit
 else:
@@ -290,7 +290,8 @@ further below ends the run before any write.
    refresh   = last write unknown, or older than 180 s      # non-persistent limits can expire
    emergency = grid < -500 W                                # a real export bypasses the settle time
    changed   = |cur - new| >= EMS hysteresis
-   write     = new >= 0 and (manual_override or refresh or (changed and (idle >= settle or emergency)))
+   automatic = input_boolean.ems_automatic is on
+   write     = new >= 0 and (not automatic or refresh or (changed and (idle >= settle or emergency)))
    ```
    `new >= 0` guards against a transient `unknown` target being written as 0 %.
 5. **Verbose log** (only when `input_boolean.ems_verbose` is on) — one line with mode, grid
@@ -399,7 +400,7 @@ leave the helpers alone, so the operator's tuning and the learned charge allowan
 | Property | Value |
 | :--- | :--- |
 | Mode | `single` |
-| Sequence | one `parallel:` block writing all 16 `input_number` helpers, then an info log line |
+| Sequence | one `parallel:` block writing all 16 `input_number` helpers, then `input_boolean.turn_on` for `ems_automatic`, then an info log line |
 | Called by | `automation.opendtu_ems_boot`, **once**, on the first start after the installation |
 | Callable by hand | yes — Developer tools → Actions, or the *restore defaults* chip of the dashboard |
 | Error handling | `continue_on_error: true` per helper: one missing helper must not stop the others |
@@ -498,9 +499,10 @@ sequenceDiagram
 | Helper | Type | Default | Range | Written by | Effect |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ems_enabled` | bool | on | — | operator | master switch; off = no writes at all |
+| `ems_automatic` | bool | on | — | operator | automatic mode; off = manual override (fixed percentage, frozen learning, watchdog down) |
 | `ems_simulate_battery_loss` | bool | off | — | operator | forces `NO_BATTERY` (tests the fail-safe) |
 | `ems_verbose` | bool | off | — | operator | one diagnostic log line per write |
-| `ems_manual_pct` | num | -1 | -1…100 | operator | ≥ 0 = fixed percentage, ignores all sensors |
+| `ems_manual_pct` | num | 0 | 0…100 | operator | the limit written while `ems_automatic` is off; ignored while it is on |
 | `ems_grid_bias` | num | 20 | 0…200 W | operator | the import target, **subtracted** from the target (1.6.0) |
 | `ems_hysteresis_pct` | num | 2 | 0…10 | operator | minimum change before a write |
 | `ems_max_charge_power` | num | 2500 | 0…6000 W | operator | the offer's upper bound (DVCC × voltage) |

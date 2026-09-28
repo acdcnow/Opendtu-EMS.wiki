@@ -184,7 +184,7 @@ flowchart LR
   S1 --> L["learning branches<br/>(FULL or NIGHT)"]
   L --> N{"mode == NIGHT?"}
   N -- yes --> X2["stop: no write"]
-  N -- no --> G{"write gate<br/>manual / refresh 180 s /<br/>changed + settled"}
+  N -- no --> G{"write gate<br/>automatic off / refresh 180 s /<br/>changed + settled"}
   G -- no --> X3["no write<br/>(hysteresis)"]
   G -- yes --> W["script.ems_apply<br/>heartbeat + 3 parallel writes"]
   W --> I["inverters"]

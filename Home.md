@@ -15,7 +15,7 @@ a Seplos battery.
 
 | Your situation | Read |
 | :--- | :--- |
-| You run **1.6.x** (current release) | **[Current line — 1.6.x](#-current-line--16x-battery-first)** |
+| You run **1.7.x** (current release) | **[Current line — 1.7.x](#-current-line--17x-battery-first)** |
 | You still run **1.4.0 or older** | **[Superseded line — ≤ 1.4.0](#-superseded-line---140-export-feedback-law)** |
 | You want to understand *why* it is built this way | [Architecture Concept Document (ACD)](Architecture-Concept-Document) |
 | You want to understand *how* it works, entity by entity | [Software Design Document (SDD)](Software-Design-Document) |
@@ -31,16 +31,37 @@ a Seplos battery.
 
 ---
 
-## 🟢 Current line — 1.6.x (battery-first)
+## 🟢 Current line — 1.7.x (battery-first)
 
-**Release 1.6.0** · requires **Home Assistant 2026.9+** · one YAML file, 21 helpers,
-7 entities, 2 scripts, 3 automations, 76 templates.
+**Release 1.7.0** · requires **Home Assistant 2026.9+** · one YAML file, 22 helpers,
+7 entities, 2 scripts, 3 automations, 75 templates.
 
 | Document | Contents |
 | :--- | :--- |
 | 📐 **[Architecture Concept Document (ACD)](Architecture-Concept-Document)** | Goals and non-goals, system context, the control concept, the six design concepts, 12 architectural decisions with rationale and consequences, non-functional requirements, risks and the roadmap. |
 | 🧩 **[Software Design Document (SDD)](Software-Design-Document)** | Deployment model, complete entity inventory, the signal and freshness model, component-by-component design with the exact formulas, the learning algorithm, the watchdog, invariants, sequence diagrams, test/CI design, release process and a traceability matrix. |
 | 🗺️ **[Workflow Diagrams](Workflow-Diagrams)** | The GitDiagram repository map (14 components, 19 connections) plus the control cycle, the learning cycle, meter arbitration, the fail-soft ladder and the startup sequence. |
+
+### What is new in 1.7.0
+
+* **Automatic mode is a switch.** The manual override used to be the magic value `-1` in
+  `EMS manual limit`; it is now `input_boolean.ems_automatic` — **on** (default) = the loop
+  regulates, **off** = manual override. `input_number.ems_manual_pct` became a plain `0…100`
+  helper (`min: 0`, default `0` = inverters off) and is ignored while automatic mode is on.
+  The precedence is unchanged: a manual override wins over every sensor *and* over the
+  fail-safe ladder, freezes the charge-allowance learning and stands the watchdog down.
+  `script.ems_set_defaults` now switches automatic mode back on as well, and the ready-made
+  dashboard gained the switch.
+* **The percentage is clamped in the law.** The limit template evaluates
+  `[[manual, 0] | max, 100] | min`, so a stale or out-of-range helper value can no longer
+  produce a negative percentage that the write gate would then silently reject.
+
+> **Updating to 1.7.0** needs no entity-id surgery: one helper was *added*
+> (`input_boolean.ems_automatic`) and none was renamed. Run `opendtu_ems.install_bundle`
+> (or copy the file) and restart. The new switch comes up **on**, so nothing changes by itself;
+> a leftover `-1` in `EMS manual limit` is clamped to `0` by Home Assistant and is harmless
+> while automatic mode is on. If you deliberately want to write a fixed percentage, turn
+> `EMS automatic mode` off first — the manual value alone no longer does it.
 
 ### What is new in 1.6.0
 
@@ -138,15 +159,15 @@ Details and the entity ids to adapt: [INSTALL](https://github.com/acdcnow/opendt
 | File | Purpose |
 | :--- | :--- |
 | [packages/opendtu_ems.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/packages/opendtu_ems.yaml) | everything: section 1 entity ids, 2 helpers, 3 sensors, 4 scripts (write + defaults), 5 loop, 6 watchdog, 7 boot, then NOTES A–L |
-| [custom_components/opendtu_ems](https://github.com/acdcnow/opendtu-ems/tree/main/custom_components/opendtu_ems) | the HACS integration (v1.6.0): installs the package, brand images, safe update rules |
+| [custom_components/opendtu_ems](https://github.com/acdcnow/opendtu-ems/tree/main/custom_components/opendtu_ems) | the HACS integration (v1.7.0): installs the package, brand images, safe update rules |
 | [dashboards/ems-overview.yaml](https://github.com/acdcnow/opendtu-ems/blob/main/dashboards/ems-overview.yaml) | ready-made Lovelace view |
 | [docs/INSTALL.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/INSTALL.md) | prerequisites, install, verification, fail-safe tests, tuning order |
 | [docs/CONFIGURATION.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md) | modes, all helpers, grid-meter arbitration, design decisions |
 | [docs/DASHBOARD.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/DASHBOARD.md) | the view, the four cards, how to adapt them |
 | [docs/TROUBLESHOOTING.md](https://github.com/acdcnow/opendtu-ems/blob/main/docs/TROUBLESHOOTING.md) | symptom table, fail-safe tests, the HACS message, diagnostics |
-| [tests/validate_package.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_package.py) | the CI suite: structure, Jinja syntax, 30 control + 6 delivery scenarios, learning checks, doc links, doc entity ids |
+| [tests/validate_package.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_package.py) | the CI suite: structure, Jinja syntax, 32 control + 6 delivery scenarios, learning checks, doc links, doc entity ids |
 | [tests/validate_integration.py](https://github.com/acdcnow/opendtu-ems/blob/main/tests/validate_integration.py) | the integration suite: manifest, hacs.json, brand sizes, translations, install rules |
-| [CHANGELOG.md](https://github.com/acdcnow/opendtu-ems/blob/main/CHANGELOG.md) | every release, including the 1.5.0 and 1.6.0 control-law changes |
+| [CHANGELOG.md](https://github.com/acdcnow/opendtu-ems/blob/main/CHANGELOG.md) | every release, including the 1.5.0 and 1.6.0 control-law changes and the 1.7.0 automatic-mode switch |
 
 ---
 

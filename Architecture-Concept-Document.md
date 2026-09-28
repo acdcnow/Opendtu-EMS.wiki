@@ -298,7 +298,7 @@ without reading YAML.
 | **AD-9** | **Deferred writes**: hysteresis, settle time, 180 s re-assert | the ESS is slower than the controller; non-persistent limits can expire | ~99 % fewer writes than polling; corrections wait at most one heartbeat |
 | **AD-10** | **Fail-safe on ambiguity** (C4): 0 % when the export state is unknown | an export may cost money and is not allowed by some grid operators | a blind system stops producing rather than guessing |
 | **AD-11** | Learn **at night as well**, but never write | the discharge is the natural "new cycle" boundary for the estimate | the loop runs continuously; the night stop is an explicit action, not a condition |
-| **AD-12** | Verify **in CI**, not on the roof | the package is data, not code: Jinja parsing and scenario rendering catch almost every mistake | 76 templates parsed, 30 control + 6 delivery scenarios, learning checks, doc links, defaults/first-boot/degraded guards |
+| **AD-12** | Verify **in CI**, not on the roof | the package is data, not code: Jinja parsing and scenario rendering catch almost every mistake | 75 templates parsed, 32 control + 6 delivery scenarios, learning checks, doc links, defaults/first-boot/degraded guards |
 
 > **Where the helper defaults come from (1.6.0).** Home Assistant creates an `input_number`
 > without an `initial` value at its *minimum*, and only restores a value that already exists, so
@@ -314,7 +314,7 @@ without reading YAML.
 
 | Concern | How it is addressed |
 | :--- | :--- |
-| **Safety** | fail-safe first ([C4](#c4-fail-soft-ladder-never-export-first)), conservative meter arbitration, hardware backstop ([AD-8](#7-architectural-decisions)), kill switch (`input_boolean.ems_enabled`) |
+| **Safety** | fail-safe first ([C4](#c4-fail-soft-ladder-never-export-first)), conservative meter arbitration, hardware backstop ([AD-8](#7-architectural-decisions)), kill switch (`input_boolean.ems_enabled`), automatic switch (`input_boolean.ems_automatic`) |
 | **Failure containment** | every failure has a mode with a defined, non-exporting behaviour; the watchdog re-asserts a safe limit when the loop stops writing |
 | **Observability** | C6: mode, target, allowance, push, delivery, capacity, ticks, degraded flag; verbose logging option; automation traces |
 | **Tunability** | every threshold is a helper with a documented default; no magic numbers in templates. Since 1.6.0 `script.ems_set_defaults` holds that default set and the boot automation applies it once on a fresh installation |
@@ -331,7 +331,7 @@ without reading YAML.
 | Attribute | Requirement | Verification |
 | :--- | :--- | :--- |
 | **No export under a single fault** | any single sensor failure must not lead to an export | control scenarios for dead/frozen meters, dead solar, dead battery, DTU off; fail-safe tests in INSTALL §7 |
-| **Charge at maximum acceptance** | the array must not be cut while the battery can take power | 30 control scenarios include "export while the battery has headroom" and "battery at its allowance" |
+| **Charge at maximum acceptance** | the array must not be cut while the battery can take power | 32 control scenarios include "export while the battery has headroom", "battery at its allowance" and the manual-override precedence |
 | **Reaction time** | a real export must be visible in the decision within ≤ 1 cycle | 5 s crossing debounce + 15 s heartbeat + settle deadline |
 | **Write economy** | no more than a handful of writes per hour in steady state | hysteresis 2 %, settle 12 s, 180 s re-assert (AD-9) |
 | **Recoverability** | after an HA restart everything resumes without operator action | `STARTING` grace, watchdog mode-stability guard, automatic mode exits |
@@ -343,7 +343,7 @@ without reading YAML.
 
 ## 10. Deltas versus the 1.4 line
 
-| Aspect | ≤ 1.4.0 | 1.5.x / 1.6.x | Reason |
+| Aspect | ≤ 1.4.0 | 1.5.x – 1.7.x | Reason |
 | :--- | :--- | :--- | :--- |
 | Export in the law | charge term dropped while exporting | **not part of the law** | the ratchet (C1) |
 | Bias sign | added to the target (`+ bias`) | **subtracted** (`- bias`), so the steady state is a small import | the loop must hold a few watts of import, not a permanent export (1.6.0) |
@@ -351,7 +351,7 @@ without reading YAML.
 | Acceptance | assumed constant (`EMS max charge power`) | observed and adapted | the real acceptance varies (C2) |
 | Night behaviour | loop skipped entirely | loop runs, writes nothing | the estimate needs the discharge (AD-11) |
 | Watchdog stale test | time since the last write | + mode stability | no false alarm after `NIGHT → FULL` |
-| Helpers | 21 (incl. the two taper helpers) | 21 (learning helpers, seeded by `script.ems_set_defaults` on the first start) | see [CONFIGURATION](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md#numbers) |
+| Helpers | 21 (incl. the two taper helpers) | 22 (learning helpers, seeded by `script.ems_set_defaults` on the first start; `EMS automatic mode` as a switch since 1.7.0) | see [CONFIGURATION](https://github.com/acdcnow/opendtu-ems/blob/main/docs/CONFIGURATION.md#numbers) |
 | CI | scenarios only | + learning checks, dashboard references, documentation links and anchors, version/changelog guard, defaults/first-boot/degraded guards | AD-12 |
 
 The archived control law, its exact code and the migration steps are in

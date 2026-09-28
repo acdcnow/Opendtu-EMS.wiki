@@ -1,6 +1,6 @@
 # Architecture Concept Document (ACD)
 
-> **Applies to:** opendtu-ems **1.6.x** · Home Assistant 2026.9+ · status: current line
+> **Applies to:** opendtu-ems **1.7.x** · Home Assistant 2026.9+ · status: current line
 > **Supersedes:** the export-feedback control law of ≤ 1.4.0 —
 > see [Control law 1.4.x (archived)](Archive-1.4-Control-Law)
 > **Companion documents:** [Software Design Document](Software-Design-Document) (the *how*),

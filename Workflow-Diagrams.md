@@ -1,6 +1,6 @@
 # Workflow Diagrams
 
-> Applies to **1.6.x** (current line). The design behind the pictures is in the
+> Applies to **1.7.x** (current line). The design behind the pictures is in the
 > [Architecture Concept Document](Architecture-Concept-Document); the component-level detail
 > is in the [Software Design Document](Software-Design-Document).
 
@@ -19,7 +19,7 @@ Generated with **[GitDiagram](https://gitdiagram.com/acdcnow/opendtu-ems)** —
 > The map below is therefore a **documentation-level** view (groups, components, data flows)
 > and correct as such — but the authoritative wiring of the runtime is §4–§7 of this page and
 > [SDD §2](Software-Design-Document#2-runtime-model). GitDiagram also indexes the **default
-> branch** (`main`), which is the current 1.6.x line, so no version caveat is needed here.
+> branch** (`main`), which is the current 1.7.x line, so no version caveat is needed here.
 
 ```mermaid
 flowchart TD

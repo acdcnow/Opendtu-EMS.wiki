@@ -1,7 +1,10 @@
 # Software Design Document (SDD)
 
-> **Applies to:** opendtu-ems **1.7.0** · Home Assistant 2026.9+ · one file,
-> 1439 lines, 75 Jinja templates
+> **Applies to:** opendtu-ems **1.9.0** · Home Assistant 2026.9+ · one file,
+> 1626 lines, 91 Jinja templates
+> **New in 1.9.0:** the dynamic charge power from the Victron DC bus, the ramp guard in the
+> learning (`lrn_rising` / `input_number.ems_bat_prev`) and the expert dashboard —
+> see [What it does and how it works](How-It-Works)
 > **Concepts and rationale:** [Architecture Concept Document](Architecture-Concept-Document)
 > **Picture book:** [Workflow Diagrams](Workflow-Diagrams)
 > **Superseded design:** [Control law 1.4.x (archived)](Archive-1.4-Control-Law)

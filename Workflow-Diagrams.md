@@ -1,75 +1,71 @@
 # Workflow Diagrams
 
-> Applies to **1.7.x** (current line). The design behind the pictures is in the
+> Applies to **1.9.x** (current line). The design behind the pictures is in the
 > [Architecture Concept Document](Architecture-Concept-Document); the component-level detail
-> is in the [Software Design Document](Software-Design-Document).
+> is in the [Software Design Document](Software-Design-Document); the one-page story is in
+> [What it does and how it works](How-It-Works).
 
 ---
 
 ## 1. Repository architecture (GitDiagram)
 
 Generated with **[GitDiagram](https://gitdiagram.com/acdcnow/opendtu-ems)** —
-**14 components, 19 connections** (generated 21 Sep 2026).
+**15 components, 15 connections** (regenerated 11 Oct 2026 for the 1.9.x line).
 
-> **Provenance note.** GitDiagram's own audit for this repository reports
-> `sourcePaths: []` — *"0 source files read"*. The reason is the delivery model: the
-> implementation is a **YAML package**, not Python, so there are no source files for the
-> tool to parse. Its explanation says so explicitly: *"Relationships are based on the README;
-> source excerpts were not provided, so wiring is limited to documented behaviour."*
-> The map below is therefore a **documentation-level** view (groups, components, data flows)
-> and correct as such — but the authoritative wiring of the runtime is §4–§7 of this page and
-> [SDD §2](Software-Design-Document#2-runtime-model). GitDiagram also indexes the **default
-> branch** (`main`), which is the current 1.7.x line, so no version caveat is needed here.
+> **Provenance note.** GitDiagram indexes the **default branch** (`main`) — the current 1.9.x
+> line — and reports **5 source files read** (the Python of the HACS integration) with
+> *"14/15 connections with evidence"*. The EMS itself is a **YAML package**, so its internals
+> cannot be parsed by the tool. The map is therefore a **two-level** view: the integration half
+> (bundle delivery and setup) comes from source, the EMS half (groups, components, data flows)
+> from the README. GitDiagram says so itself: *"the package and dashboard implementations are
+> present in the tree but were not sampled, so their internal calls are not inferred."*
+> The authoritative wiring of the runtime is §4–§7 of this page and
+> [SDD §2](Software-Design-Document#2-runtime-model).
 
 ```mermaid
 flowchart TD
 
-subgraph group_inputs["Inputs and State"]
-  node_ems_helpers["EMS Helpers<br/>[opendtu_ems.yaml]"]
-  node_ems_templates["Derived Sensors<br/>[opendtu_ems.yaml]"]
+subgraph group_control["Energy control"]
+  node_measurements["Energy measurements<br/>[opendtu_ems.yaml]"]
+  node_acceptance["Charge learning<br/>[opendtu_ems.yaml]"]
+  node_safety["Fail-safe modes<br/>[opendtu_ems.yaml]"]
+  node_target["PV target control<br/>[opendtu_ems.yaml]"]
+  node_inverters["Inverter limits<br/>[opendtu_ems.yaml]"]
+  node_watchdog["Control watchdog<br/>[opendtu_ems.yaml]"]
+  node_overview["Overview dashboard<br/>[ems-overview.yaml]"]
+  node_expert["Expert dashboard<br/>[ems-expert.yaml]"]
 end
 
-subgraph group_control["Control and Safety"]
-  node_ems_mode_target["Mode and Target<br/>[opendtu_ems.yaml]"]
-  node_ems_loop["Control Loop<br/>[opendtu_ems.yaml]"]
-  node_ems_watchdog["Safety Watchdog<br/>[opendtu_ems.yaml]"]
-  node_ems_boot["Boot Automation<br/>[opendtu_ems.yaml]"]
+subgraph group_delivery["Bundle delivery"]
+  node_bundle["Bundle installer<br/>[bundle.py]"]
+  node_bundled["Bundled files"]
 end
 
-subgraph group_devices["Device I/O"]
-  node_ems_apply["Limit Apply Script<br/>[opendtu_ems.yaml]"]
+subgraph group_integration["HA integration"]
+  node_setup["Setup flow<br/>[config_flow.py]"]
+  node_integration["Integration setup<br/>[__init__.py]"]
+  node_status["Bundle status sensor<br/>[sensor.py]"]
+  node_notifications["Setup notifications<br/>[__init__.py]"]
 end
 
-subgraph group_observability["Observability"]
-  node_ems_dashboard["EMS Dashboard<br/>[ems-overview.yaml]"]
-end
+node_ha(("Home Assistant"))
 
-node_user(("Homeowner"))
-node_home_assistant(("Home Assistant"))
-node_grid_meters(("Grid Meters"))
-node_battery_ess(("Battery ESS"))
-node_opendtu_inverters(("OpenDTU Inverters"))
-node_notification_service(("Notification Service"))
+node_ha -->|"runs package"| node_measurements
+node_measurements -->|"informs learning"| node_acceptance
+node_measurements -->|"determines mode"| node_safety
+node_acceptance -->|"sets allowance"| node_target
+node_safety -->|"constrains output"| node_target
+node_target -->|"writes limits"| node_inverters
+node_watchdog -->|"reasserts safe limit"| node_inverters
+node_ha -->|"configures integration"| node_setup
+node_setup -->|"creates entry"| node_integration
+node_integration -->|"runs installer"| node_bundle
+node_bundle -->|"installs files"| node_bundled
+node_bundle -->|"provides runtime data"| node_status
+node_integration -->|"reports install state"| node_notifications
 
-node_home_assistant -->|"dispatches loop"| node_ems_loop
-node_home_assistant -->|"dispatches watchdog"| node_ems_watchdog
-node_home_assistant -->|"dispatches boot"| node_ems_boot
-node_grid_meters -->|"supplies grid data"| node_ems_templates
-node_battery_ess -->|"supplies battery data"| node_ems_templates
-node_opendtu_inverters -->|"supplies PV data"| node_ems_templates
-node_ems_templates -->|"derives operating state"| node_ems_mode_target
-node_ems_helpers -->|"provides settings"| node_ems_mode_target
-node_ems_loop -->|"reads target"| node_ems_mode_target
-node_ems_loop -->|"learns allowance"| node_ems_helpers
-node_ems_loop -->|"requests limit"| node_ems_apply
-node_ems_apply -->|"writes limits"| node_opendtu_inverters
-node_ems_boot -->|"records startup"| node_ems_helpers
-node_ems_watchdog -->|"reasserts safety"| node_ems_apply
-node_ems_watchdog -->|"raises alerts"| node_notification_service
-node_ems_loop -->|"reports failures"| node_notification_service
-node_ems_dashboard -->|"reads status"| node_ems_templates
-node_ems_dashboard -->|"displays control"| node_ems_mode_target
-node_ems_dashboard -->|"shows dashboard"| node_user
+node_ha -.->|"displays status"| node_overview
+node_ha -.->|"displays diagnostics"| node_expert
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -77,18 +73,21 @@ classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
 classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
 classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
 classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
-class node_ems_helpers,node_ems_templates toneBlue
-class node_ems_mode_target,node_ems_loop,node_ems_watchdog,node_ems_boot toneAmber
-class node_ems_apply toneMint
-class node_ems_dashboard toneRose
-class node_user,node_home_assistant,node_grid_meters,node_battery_ess,node_opendtu_inverters,node_notification_service toneIndigo
+classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+class node_measurements,node_acceptance,node_safety,node_target,node_inverters,node_watchdog,node_overview,node_expert toneBlue
+class node_bundle,node_bundled toneAmber
+class node_setup,node_integration,node_status,node_notifications toneMint
+class node_ha toneIndigo
 ```
 
-**Reading the map.** *Inputs and State* = the helpers (settings + the two learning memories)
-and the derived sensor chain. *Control and Safety* = the three automations plus the target
-sensor they read. *Device I/O* = the single actuator that talks to the inverters.
-*Observability* = the dashboard. The two feedback edges back into `EMS Helpers`
-("learns allowance", "records startup") are what the 1.5.x learning added.
+**Reading the map.** The dashed edges from *Home Assistant* are the two dashboards — the
+observability half, and the only place the two views differ. The solid chain
+*Energy measurements → Charge learning → PV target control → Inverter limits* is the runtime,
+with `Fail-safe modes` constraining the target beside it: that is the whole design in four
+arrows. *Bundle delivery* and *HA integration* are what makes HACS work — they ship
+`opendtu_ems.yaml`, `ems-overview.yaml` and `ems-expert.yaml`, report their state through the
+bundle status sensor and speak through the setup notifications. The `Control watchdog`
+re-asserts a safe limit independently of the loop.
 
 ---
 
@@ -269,7 +268,7 @@ flowchart LR
   B --> C["Developer tools: Check configuration"]
   C -- errors --> A
   C -- ok --> D["restart Home Assistant"]
-  D --> E["verify 7 ems_* entities +<br/>script + 3 automations"]
+  D --> E["verify the ems_* entities<br/>+ script + 3 automations"]
   E --> F["disable the old automation"]
   F --> G["set a LOW PERSISTENT limit<br/>in OpenDTU (hardware backstop)"]
   G --> H["run the fail-safe tests<br/>(INSTALL section 7)"]
